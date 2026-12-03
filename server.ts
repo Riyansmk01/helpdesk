@@ -14,7 +14,15 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const prisma = new PrismaClient();
+const rawDbUrl = process.env.DATABASE_URL?.trim() || '';
+const normalizedDbUrl =
+  rawDbUrl.includes(':6543') && !rawDbUrl.includes('pgbouncer=true')
+    ? `${rawDbUrl}${rawDbUrl.includes('?') ? '&' : '?'}pgbouncer=true`
+    : rawDbUrl;
+
+const prisma = normalizedDbUrl
+  ? new PrismaClient({ datasources: { db: { url: normalizedDbUrl } } })
+  : new PrismaClient();
 const app = express();
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 3000;
@@ -153,9 +161,17 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
 
 app.use(attachAuthUser);
 
-// Ensure master seed runs lazily on serverless cold-starts (Vercel / Postgres)
+// Ensure master seed runs lazily on serverless cold-starts (skip non-DB & health routes)
 let seedInitPromise: Promise<void> | null = null;
-app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
+app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
+  if (
+    req.path === '/health' ||
+    req.path === '/events' ||
+    req.path === '/auth/google/status' ||
+    req.path === '/auth/google'
+  ) {
+    return next();
+  }
   try {
     if (!seedInitPromise) {
       seedInitPromise = ensureSeeded(prisma).catch((err) => {
@@ -165,8 +181,13 @@ app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
     }
     await seedInitPromise;
     next();
-  } catch (err) {
-    next(err);
+  } catch (err: any) {
+    console.error('Database initialization error:', err);
+    return res.status(500).json({
+      error:
+        'Database belum siap/terhubung. Pastikan DATABASE_URL (PostgreSQL Supabase) sudah disetel dengan benar.',
+      detail: err?.message || String(err),
+    });
   }
 });
 
@@ -2011,9 +2032,23 @@ app.get('/api/health', async (_req: Request, res: Response) => {
       supabaseHookConfigured: Boolean(process.env.SUPABASE_HOOK_SECRET?.trim()),
       time: new Date().toISOString(),
     });
-  } catch {
-    res.status(500).json({ status: 'error', database: 'disconnected' });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'error',
+      database: 'disconnected',
+      hasDatabaseUrl: Boolean(process.env.DATABASE_URL?.trim()),
+      isPostgresUrl: (process.env.DATABASE_URL || '').startsWith('postgres'),
+      error: err?.message || String(err),
+    });
   }
+});
+
+// Return clean JSON error instead of default Express HTML 500 page for /api routes
+app.use('/api', (err: any, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('Unhandled /api error:', err);
+  res.status(500).json({
+    error: err?.message || 'Terjadi kesalahan internal pada server API.',
+  });
 });
 
 async function startServer() {
