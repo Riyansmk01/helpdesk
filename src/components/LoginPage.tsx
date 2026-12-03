@@ -35,8 +35,7 @@ interface SummaryStats {
 const GOOGLE_ERROR_MAP: Record<string, string> = {
   not_configured:
     'Login Google belum dikonfigurasi pada server (.env). Silakan masuk dengan Username & Kata Sandi.',
-  supabase_google_disabled:
-    'Kunci Supabase sudah terpasang, tetapi provider Google belum diaktifkan di Supabase Dashboard (Authentication → Sign In / Providers → Google) dengan Redirect URL http://localhost:3000/login.',
+  supabase_google_disabled: `Kunci Supabase sudah terpasang, tetapi provider Google belum diaktifkan di Supabase Dashboard (Authentication → Sign In / Providers → Google) dengan Redirect URL ${typeof window !== 'undefined' ? window.location.origin : ''}/login.`,
   invalid_state: 'Sesi verifikasi Google kedaluwarsa. Silakan coba lagi.',
   token_exchange_failed: 'Gagal menukar kode otorisasi dengan Google.',
   userinfo_failed: 'Gagal mengambil profil akun dari Google.',
@@ -148,9 +147,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Kredensial tidak sesuai.');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.user) {
+        throw new Error(data?.error || 'Kredensial tidak sesuai atau layanan backend belum terhubung.');
       }
 
       onLoginSuccess(data.user, rememberMe);

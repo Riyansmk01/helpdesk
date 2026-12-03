@@ -1,5 +1,4 @@
 import express, { Request, Response, NextFunction } from 'express';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -17,6 +16,7 @@ const __dirname = path.dirname(__filename);
 
 const prisma = new PrismaClient();
 const app = express();
+app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 3000;
 const AUTH_SECRET = process.env.AUTH_SECRET || 'helpdesk-it-dev-secret-change-in-production';
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
@@ -67,6 +67,7 @@ function setSessionCookie(
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
+    secure: Boolean(process.env.VERCEL),
     path: '/',
     ...(remember ? { maxAge: maxAgeMs } : {}),
   });
@@ -151,6 +152,23 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
 }
 
 app.use(attachAuthUser);
+
+// Ensure master seed runs lazily on serverless cold-starts (Vercel / Postgres)
+let seedInitPromise: Promise<void> | null = null;
+app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
+  try {
+    if (!seedInitPromise) {
+      seedInitPromise = ensureSeeded(prisma).catch((err) => {
+        seedInitPromise = null;
+        throw err;
+      });
+    }
+    await seedInitPromise;
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // --- REALTIME SERVER-SENT EVENTS (SSE) ---
 const sseClients = new Set<Response>();
@@ -1977,7 +1995,9 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     const ticketCount = await prisma.ticket.count({ where: { deletedAt: null } });
     res.json({
       status: 'ok',
-      database: 'prisma-sqlite',
+      database: (process.env.DATABASE_URL || '').startsWith('postgres')
+        ? 'prisma-postgresql'
+        : 'prisma-sqlite',
       ticketCount,
       aiAvailable: hasAnyAi,
       aiProviders: { groq: Boolean(GROQ_API_KEY), gemini: Boolean(ai) },
@@ -1996,7 +2016,8 @@ async function startServer() {
 
   const isProd = process.env.NODE_ENV === 'production';
 
-  if (!isProd) {
+  if (!isProd && !process.env.VERCEL) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -2014,7 +2035,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;

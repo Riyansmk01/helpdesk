@@ -126,6 +126,37 @@ async function run() {
       admin.cookie
     );
     assert.equal(badAdminEmail.status, 400, 'Admin cannot clear email via PUT /api/users/:id');
+
+    // 5. Register -> Me -> Logout -> Login flow verification
+    const uniqueSuffix = Date.now().toString(36);
+    const regUsername = `reg_${uniqueSuffix}`;
+    const regEmail = `reg_${uniqueSuffix}@example.com`;
+    const regRes = await req('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: regUsername,
+        name: 'Pengguna Daftar Baru',
+        email: regEmail,
+        password: 'password123',
+      }),
+    });
+    assert.equal(regRes.status, 201, `Register failed: ${JSON.stringify(regRes.json)}`);
+    const newUserId = regRes.json.user.id;
+    assert.equal(regRes.json.user.role, 'user');
+
+    try {
+      const meRes = await req('/api/auth/me', {}, regRes.cookie);
+      assert.equal(meRes.status, 200);
+      assert.equal(meRes.json.user.id, newUserId);
+
+      const reloginRes = await req('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: regUsername, password: 'password123' }),
+      });
+      assert.equal(reloginRes.status, 200, 'Newly registered user must be able to log in');
+    } finally {
+      await req(`/api/users/${newUserId}`, { method: 'DELETE' }, admin.cookie);
+    }
   } finally {
     const admin = await login('admin@gmail.com', 'admin123');
     const purged = await req(`/api/tickets/${ticketId}/permanent`, { method: 'DELETE' }, admin.cookie);
