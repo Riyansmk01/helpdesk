@@ -48,6 +48,7 @@ interface TicketsTableProps {
   onToggleDeleted?: () => void;
   onRestoreTicket?: (ticketId: string) => void;
   onPermanentDeleteTicket?: (ticketId: string) => void;
+  onQuickStatusChange?: (ticket: HelpdeskTicket, nextStatus: TicketStatus) => void;
 }
 
 const STATUS_TABS = ['Semua', 'Baru', 'Dalam Proses', 'Selesai', 'Eskalasi Vendor'];
@@ -67,6 +68,7 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
   onToggleDeleted,
   onRestoreTicket,
   onPermanentDeleteTicket,
+  onQuickStatusChange,
 }) => {
   const isStaff = userRole === 'admin' || userRole === 'operator';
   const isPublic = !isStaff;
@@ -672,13 +674,39 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
                     </td>
 
                     <td className="py-3.5 px-3 text-center">
-                      {getStatusBadge(ticket.status)}
+                      {!isPublic && !showDeleted && onQuickStatusChange ? (
+                        <select
+                          aria-label={`Ubah status tiket ${ticket.ticketNumber}`}
+                          value={ticket.status}
+                          onChange={(e) =>
+                            onQuickStatusChange(ticket, e.target.value as TicketStatus)
+                          }
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-violet-500 ${
+                            ticket.status === 'Selesai'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : ticket.status === 'Dalam Proses'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : ticket.status === 'Baru'
+                              ? 'bg-violet-50 text-violet-700 border-violet-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          <option value="Baru">Baru</option>
+                          <option value="Dalam Proses">Diproses</option>
+                          <option value="Selesai">Selesai</option>
+                          <option value="Eskalasi Vendor">Eskalasi</option>
+                          <option value="Menunggu Part">Menunggu Part</option>
+                        </select>
+                      ) : (
+                        getStatusBadge(ticket.status)
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => onViewDetail(ticket)}
+                          aria-label={`Lihat detail tiket ${ticket.ticketNumber}`}
                           className="px-2.5 py-1 rounded-xl text-violet-700 hover:bg-violet-50 font-semibold transition cursor-pointer flex items-center gap-1"
                           title={isPublic ? 'Lacak Progres Tiket' : 'Lihat Detail & Analisis AI'}
                         >
@@ -689,6 +717,7 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
                           <>
                             <button
                               onClick={() => onEditTicket(ticket)}
+                              aria-label={`Edit tiket ${ticket.ticketNumber}`}
                               className="p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                               title="Edit / Tindak Lanjut Tiket"
                             >
@@ -696,6 +725,7 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
                             </button>
                             <button
                               onClick={() => onDeleteTicket(ticket.id)}
+                              aria-label={`Arsipkan tiket ${ticket.ticketNumber}`}
                               className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 transition cursor-pointer"
                               title="Hapus Tiket (Arsipkan)"
                             >
@@ -707,6 +737,7 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
                           <>
                             <button
                               onClick={() => onRestoreTicket && onRestoreTicket(ticket.id)}
+                              aria-label={`Pulihkan tiket ${ticket.ticketNumber}`}
                               className="p-1.5 rounded-xl text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
                               title="Pulihkan Tiket"
                             >
@@ -714,6 +745,7 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
                             </button>
                             <button
                               onClick={() => onPermanentDeleteTicket && onPermanentDeleteTicket(ticket.id)}
+                              aria-label={`Hapus permanen tiket ${ticket.ticketNumber}`}
                               className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                               title="Hapus Permanen"
                             >

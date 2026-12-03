@@ -84,8 +84,16 @@ export const TicketStubCard: React.FC<TicketStubCardProps> = ({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onViewDetail(ticket)}
-      className="relative flex flex-col sm:flex-row rounded-2xl bg-gradient-to-br from-violet-700 via-purple-700 to-violet-800 border border-violet-600/80 shadow-md shadow-violet-950/10 hover:shadow-lg hover:shadow-violet-950/20 transition cursor-pointer group overflow-hidden"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onViewDetail(ticket);
+        }
+      }}
+      className="relative flex flex-col sm:flex-row rounded-2xl bg-gradient-to-br from-violet-700 via-purple-700 to-violet-800 border border-violet-600/80 shadow-md shadow-violet-950/10 hover:shadow-lg hover:shadow-violet-950/20 transition cursor-pointer group overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
     >
       {/* Main Ticket Body (Royal Purple + Crisp White & Warm Yellow Text) */}
       <div className="flex-1 p-5 sm:p-6 flex flex-col justify-between gap-3.5 min-w-0 text-white">
@@ -146,6 +154,7 @@ export const TicketStubCard: React.FC<TicketStubCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onEdit(ticket)}
+                  aria-label={`Edit tiket ${ticket.ticketNumber}`}
                   className="p-1.5 rounded-lg text-violet-100 hover:bg-white/15 hover:text-white transition cursor-pointer"
                   title="Edit Tiket"
                 >
@@ -156,6 +165,7 @@ export const TicketStubCard: React.FC<TicketStubCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onDelete(ticket.id)}
+                  aria-label={`Arsipkan tiket ${ticket.ticketNumber}`}
                   className="p-1.5 rounded-lg text-rose-200 hover:bg-rose-500/30 hover:text-white transition cursor-pointer"
                   title="Arsipkan Tiket"
                 >
@@ -166,6 +176,7 @@ export const TicketStubCard: React.FC<TicketStubCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onRestore(ticket.id)}
+                  aria-label={`Pulihkan tiket ${ticket.ticketNumber}`}
                   className="p-1.5 rounded-lg text-emerald-200 hover:bg-emerald-500/30 hover:text-white transition cursor-pointer"
                   title="Pulihkan"
                 >
@@ -176,6 +187,7 @@ export const TicketStubCard: React.FC<TicketStubCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onPermanentDelete(ticket.id)}
+                  aria-label={`Hapus permanen tiket ${ticket.ticketNumber}`}
                   className="p-1.5 rounded-lg text-rose-200 hover:bg-rose-500/30 hover:text-white transition cursor-pointer"
                   title="Hapus Permanen"
                 >

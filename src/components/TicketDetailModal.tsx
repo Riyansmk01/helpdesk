@@ -57,6 +57,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 }) => {
   const [fullTicket, setFullTicket] = useState<HelpdeskTicket | null>(ticket);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<ModalSubTab>('detail');
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -81,18 +82,28 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
   const loadFullDetail = useCallback(async (ticketId: string) => {
     setIsLoadingDetail(true);
+    setDetailError(null);
     try {
       const res = await fetch(`/api/tickets/${ticketId}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.ticket) {
-          setFullTicket(data.ticket);
-          setCsatRating(data.ticket.csatRating || 0);
-          setCsatComment(data.ticket.csatComment || '');
-        }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setDetailError(
+          data?.error ||
+            (res.status === 403
+              ? 'Anda tidak memiliki akses ke tiket ini.'
+              : res.status === 404
+              ? 'Tiket tidak ditemukan atau telah dihapus.'
+              : 'Gagal memuat detail tiket.')
+        );
+        return;
+      }
+      if (data?.ticket) {
+        setFullTicket(data.ticket);
+        setCsatRating(data.ticket.csatRating || 0);
+        setCsatComment(data.ticket.csatComment || '');
       }
     } catch {
-      // Keep prop snapshot
+      setDetailError('Tidak dapat terhubung ke server untuk memuat detail tiket.');
     } finally {
       setIsLoadingDetail(false);
     }
@@ -101,6 +112,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const ticketId = ticket?.id || null;
 
   useEffect(() => {
+    setDetailError(null);
     setAiResult(null);
     setAnalysisError(null);
     setAppliedNotice(false);
@@ -126,6 +138,57 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   }, [ticketId, liveRefreshTick, loadFullDetail]);
 
   if (!ticket || !fullTicket) return null;
+
+  if (!fullTicket.problemTitle && (detailError || isLoadingDetail)) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-4 animate-in fade-in duration-150">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-violet-50 border border-zinc-200 text-xs font-semibold text-zinc-800 transition cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Kembali ke Daftar</span>
+        </button>
+
+        {isLoadingDetail ? (
+          <div className="liquid-glass-strong rounded-3xl p-8 space-y-4">
+            <div className="h-5 w-40 rounded-lg bg-zinc-200/80 animate-pulse" />
+            <div className="h-7 w-3/4 rounded-xl bg-zinc-200/70 animate-pulse" />
+            <div className="h-24 w-full rounded-2xl bg-zinc-100 animate-pulse" />
+          </div>
+        ) : (
+          <div className="liquid-glass-strong rounded-3xl p-8 text-center space-y-3">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h2 className="text-base sm:text-lg font-extrabold text-zinc-950">
+              Tiket Tidak Dapat Dibuka
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-600 max-w-md mx-auto">
+              {detailError || 'Tiket tidak ditemukan atau Anda tidak memiliki hak akses.'}
+            </p>
+            <div className="pt-2 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadFullDetail(fullTicket.id)}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-semibold text-zinc-800 cursor-pointer"
+              >
+                Coba Muat Ulang
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl text-xs font-semibold liquid-btn-primary cursor-pointer"
+              >
+                Kembali ke Daftar
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const isStaff = userRole === 'admin' || userRole === 'operator';
   const canSeeReporter = isStaff || isOwner;

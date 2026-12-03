@@ -55,6 +55,8 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
   const [stepsText, setStepsText] = useState('');
   const [isPublished, setIsPublished] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmDeleteArt, setConfirmDeleteArt] = useState<KnowledgeArticle | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -137,14 +139,19 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
     }
   };
 
-  const handleDelete = async (art: KnowledgeArticle) => {
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteArt) return;
+    setIsDeleting(true);
     try {
-      const res = await fetch(`/api/kb/${art.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/kb/${confirmDeleteArt.id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Gagal menghapus artikel.');
-      onShowToast(`Artikel "${art.title}" dihapus.`, 'info');
+      onShowToast(`Artikel "${confirmDeleteArt.title}" dihapus.`, 'info');
+      setConfirmDeleteArt(null);
       onRefresh();
     } catch (err: any) {
       onShowToast(err.message || 'Gagal menghapus artikel.', 'error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -332,6 +339,42 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
         </div>
       </div>
 
+      {confirmDeleteArt && (
+        <div
+          role="alertdialog"
+          aria-modal="false"
+          aria-labelledby="kb-delete-title"
+          className="liquid-glass rounded-2xl p-4 border border-rose-200/80 bg-rose-50/70 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <p id="kb-delete-title" className="text-xs font-extrabold text-rose-900">
+              Hapus panduan "{confirmDeleteArt.title}"?
+            </p>
+            <p className="text-[11px] text-rose-700 mt-0.5">
+              Artikel yang dihapus tidak dapat dikembalikan ke Pusat Bantuan.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteArt(null)}
+              disabled={isDeleting}
+              className="px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+            >
+              {isDeleting ? 'Menghapus...' : 'Ya, Hapus'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Articles List */}
       <div className="space-y-3">
         {filtered.length === 0 ? (
@@ -347,8 +390,17 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                 className="liquid-glass rounded-2xl overflow-hidden transition"
               >
                 <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
                   onClick={() => handleToggleExpand(art)}
-                  className="p-5 flex items-start justify-between gap-4 cursor-pointer hover:bg-white/50 transition"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleToggleExpand(art);
+                    }
+                  }}
+                  className="p-5 flex items-start justify-between gap-4 cursor-pointer hover:bg-white/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 transition"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap text-[11px]">
@@ -381,6 +433,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                           }}
                           className="p-1.5 rounded-xl text-slate-500 hover:text-violet-700 hover:bg-violet-50 transition cursor-pointer"
                           title="Edit panduan"
+                          aria-label={`Edit panduan ${art.title}`}
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
@@ -388,10 +441,11 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDelete(art);
+                            setConfirmDeleteArt(art);
                           }}
                           className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 transition cursor-pointer"
                           title="Hapus panduan"
+                          aria-label={`Hapus panduan ${art.title}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

@@ -71,8 +71,15 @@ export const Header: React.FC<HeaderProps> = ({
         setMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const navBtnClass = (isActive: boolean) =>
@@ -221,10 +228,11 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onGoHome}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 border border-zinc-200 text-xs font-semibold text-zinc-800 transition cursor-pointer"
+              aria-label="Ke Beranda"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 border border-zinc-200 text-xs font-semibold text-zinc-800 transition cursor-pointer"
             >
               <Home className="w-3.5 h-3.5" />
-              <span>Beranda</span>
+              <span className="hidden sm:inline">Beranda</span>
             </button>
 
             {!currentUser ? (
@@ -241,6 +249,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setMenuOpen((o) => !o)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Menu akun pengguna"
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 border border-zinc-200 text-xs font-semibold text-zinc-900 transition cursor-pointer"
                 >
                   <UserCircle2 className="w-4 h-4 text-violet-700 shrink-0" />

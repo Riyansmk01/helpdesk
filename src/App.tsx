@@ -51,6 +51,7 @@ export default function App() {
     type: "success" | "error" | "info";
     message: string;
   } | null>(null);
+  const [ticketsLoadError, setTicketsLoadError] = useState<string | null>(null);
 
   const [showReporterColumn, setShowReporterColumn] = useState<boolean>(true);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
@@ -279,15 +280,22 @@ export default function App() {
         });
         if (deletedOnly) params.set("includeDeleted", "true");
 
+        setTicketsLoadError(null);
         const res = await fetch(`/api/tickets?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.tickets)) {
             setTickets(data.tickets);
           }
+        } else {
+          const errData = await res.json().catch(() => null);
+          setTicketsLoadError(
+            errData?.error || `Gagal memuat daftar tiket (HTTP ${res.status}).`
+          );
         }
       } catch (err) {
         console.error("Failed to load tickets:", err);
+        setTicketsLoadError("Koneksi terganggu saat memuat daftar tiket.");
       }
     },
     []
@@ -313,6 +321,7 @@ export default function App() {
     if (!authChecked) return;
     if (!currentUser) {
       setTickets([]);
+      setTicketsLoadError(null);
       return;
     }
     fetchTickets(year, month, showDeleted);
@@ -695,8 +704,20 @@ export default function App() {
 
   if (isProtectedRoute && !authChecked) {
     return (
-      <div className="liquid-canvas min-h-screen flex items-center justify-center text-xs font-semibold text-zinc-600">
-        Memuat Portal Helpdesk...
+      <div className="liquid-canvas min-h-screen flex items-center justify-center px-4">
+        <div className="liquid-glass-strong rounded-3xl p-6 max-w-sm w-full space-y-3 animate-pulse">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-violet-200/70 shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="h-3.5 w-36 rounded bg-zinc-200/80" />
+              <div className="h-2.5 w-24 rounded bg-zinc-200/60" />
+            </div>
+          </div>
+          <div className="h-2.5 w-full rounded bg-zinc-200/60" />
+          <p className="text-[11px] font-semibold text-zinc-500 text-center pt-1">
+            Memeriksa sesi Portal Helpdesk...
+          </p>
+        </div>
       </div>
     );
   }
@@ -813,7 +834,9 @@ export default function App() {
             )}
             <div className="flex-1">{notification.message}</div>
             <button
+              type="button"
               onClick={() => setNotification(null)}
+              aria-label="Tutup notifikasi"
               className="text-slate-400 hover:text-slate-700 cursor-pointer"
             >
               ✕
@@ -823,6 +846,24 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {ticketsLoadError && (activeTab === "dashboard" || activeTab === "recap") && (
+          <div
+            role="alert"
+            className="mb-4 liquid-glass rounded-2xl px-4 py-3 border border-rose-200 bg-rose-50/75 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{ticketsLoadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchTickets(year, month, showDeleted)}
+              className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer transition"
+            >
+              Muat Ulang
+            </button>
+          </div>
+        )}
         {ticketToDelete && (
           <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <p className="text-rose-900">
@@ -1042,12 +1083,7 @@ export default function App() {
                 month={month}
                 onYearChange={(newYear) => setYear(newYear)}
                 onMonthChange={(newMonth) => setMonth(newMonth)}
-                showReporterColumn={showReporterColumn}
-                onToggleReporterColumn={() =>
-                  setShowReporterColumn(!showReporterColumn)
-                }
                 ticketsCount={tickets.length}
-                onOpenLogin={() => navigateTo("/login")}
                 onOpenComplaintForm={() => handleTabChange("complaint")}
               />
             )}
@@ -1070,6 +1106,12 @@ export default function App() {
               onToggleDeleted={() => setShowDeleted((s) => !s)}
               onRestoreTicket={handleRestoreTicket}
               onPermanentDeleteTicket={handlePermanentDeleteTicket}
+              onQuickStatusChange={
+                dashboardMode === "admin"
+                  ? (ticket, nextStatus) =>
+                      handleSaveTicket({ ...ticket, status: nextStatus })
+                  : undefined
+              }
             />
           </>
         )}

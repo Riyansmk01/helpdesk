@@ -407,7 +407,7 @@ export const TicketEditModal: React.FC<TicketEditModalProps> = ({
               <select
                 value={formData.status || 'Selesai'}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value as TicketStatus })}
-                className="w-full px-3 py-2 rounded-xl text-xs font-bold text-indigo-700 liquid-input cursor-pointer"
+                className="w-full px-3 py-2 rounded-xl text-xs font-bold text-violet-700 liquid-input cursor-pointer"
               >
                 <option value="Baru">Baru (Antrean Pengaduan)</option>
                 <option value="Dalam Proses">Dalam Proses</option>
@@ -443,7 +443,7 @@ export const TicketEditModal: React.FC<TicketEditModalProps> = ({
                 type="button"
                 onClick={handleAutoGenerateSolution}
                 disabled={isGeneratingSolution}
-                className="flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-800 font-bold transition cursor-pointer"
+                className="flex items-center gap-1.5 text-xs text-violet-700 hover:text-violet-900 font-bold transition cursor-pointer"
               >
                 {isGeneratingSolution ? (
                   <>
@@ -469,8 +469,8 @@ export const TicketEditModal: React.FC<TicketEditModalProps> = ({
           </div>
 
           {aiNotice && (
-            <div className="p-3 bg-indigo-500/10 border border-indigo-300/60 rounded-2xl text-xs text-indigo-950 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+            <div className="p-3 bg-violet-50 border border-violet-200 rounded-2xl text-xs text-violet-950 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-700 shrink-0" />
               <span>{aiNotice}</span>
             </div>
           )}
