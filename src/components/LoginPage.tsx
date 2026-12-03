@@ -279,7 +279,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </h2>
               <p className="text-xs sm:text-sm text-zinc-600 mt-1">
                 {authMode === 'login'
-                  ? 'Gunakan Username / Google untuk User, atau alamat Gmail untuk Admin.'
+                  ? 'Masuk menggunakan Username, Email, atau akun Google Anda.'
                   : 'Buat akun pengguna untuk mengajukan dan memantau tiket layanan.'}
               </p>
             </div>
@@ -310,7 +310,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                  {authMode === 'login' ? 'Email (Admin) atau Username (User)' : 'Username'}
+                  {authMode === 'login' ? 'Username atau Email' : 'Username'}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -321,7 +321,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder={
-                      authMode === 'login' ? 'admin@gmail.com atau username' : 'username'
+                      authMode === 'login' ? 'username atau nama@gmail.com' : 'username'
                     }
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl text-sm text-zinc-950 liquid-input"
                   />
