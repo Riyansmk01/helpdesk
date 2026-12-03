@@ -86,17 +86,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     const params = new URLSearchParams(window.location.search);
     const gErr = params.get('googleError');
-    if (gErr) {
-      setErrorMsg(GOOGLE_ERROR_MAP[gErr] || 'Proses login Google gagal.');
+    const supaErrDesc = params.get('error_description');
+    if (gErr || supaErrDesc) {
+      setErrorMsg(
+        (gErr && GOOGLE_ERROR_MAP[gErr]) ||
+          supaErrDesc ||
+          'Proses login Google gagal.'
+      );
       window.history.replaceState({}, '', window.location.pathname);
     }
 
-    // Handle Supabase OAuth redirect hash (#access_token=...)
-    if (window.location.hash && window.location.hash.includes('access_token=')) {
+    // Handle Supabase OAuth redirect hash (#access_token=... or #error_description=...)
+    if (window.location.hash) {
       const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const hashErrDesc = hashParams.get('error_description');
       const accessToken = hashParams.get('access_token');
-      window.history.replaceState({}, '', window.location.pathname);
-      if (accessToken) {
+      if (hashErrDesc || accessToken) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      if (hashErrDesc) {
+        setErrorMsg(hashErrDesc);
+      } else if (accessToken) {
         setIsLoading(true);
         fetch('/api/auth/supabase-session', {
           method: 'POST',
@@ -104,8 +114,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           body: JSON.stringify({ accessToken }),
         })
           .then(async (res) => {
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Gagal memverifikasi login Google.');
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.user) {
+              throw new Error(data?.error || 'Gagal memverifikasi login Google.');
+            }
             onLoginSuccessRef.current(data.user, true);
           })
           .catch((err: any) => {

@@ -1002,11 +1002,12 @@ Instruksi Output (Bahasa Indonesia praktis siap eksekusi):
 function getGoogleOAuthConfig(req: Request) {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() || '';
+  const explicitRedirect = process.env.GOOGLE_REDIRECT_URI?.trim() || '';
   const redirectUri =
-    process.env.GOOGLE_REDIRECT_URI?.trim() ||
-    `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
+    explicitRedirect || `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
+  const isSupabaseCallback = redirectUri.includes('/auth/v1/callback');
   return {
-    enabled: Boolean(clientId && clientSecret),
+    enabled: Boolean(clientId && clientSecret && !isSupabaseCallback),
     clientId,
     clientSecret,
     redirectUri,
@@ -1090,29 +1091,43 @@ async function findOrCreateGoogleUser(params: {
 }
 
 app.get('/api/auth/google/status', async (req: Request, res: Response) => {
-  const cfg = getGoogleOAuthConfig(req);
-  if (cfg.enabled) {
-    return res.json({ enabled: true, mode: 'direct', supabaseConfigured: getSupabaseConfig().enabled });
-  }
   const supa = getSupabaseConfig();
   if (supa.enabled) {
     const supaGoogle = await isSupabaseGoogleEnabled();
-    return res.json({
-      enabled: supaGoogle,
-      mode: 'supabase',
-      supabaseConfigured: true,
-    });
+    if (supaGoogle) {
+      return res.json({
+        enabled: true,
+        mode: 'supabase',
+        supabaseConfigured: true,
+      });
+    }
   }
-  return res.json({ enabled: false, mode: 'none', supabaseConfigured: false });
+  const cfg = getGoogleOAuthConfig(req);
+  if (cfg.enabled) {
+    return res.json({ enabled: true, mode: 'direct', supabaseConfigured: supa.enabled });
+  }
+  return res.json({ enabled: false, mode: 'none', supabaseConfigured: supa.enabled });
 });
 
 app.get('/api/auth/google', async (req: Request, res: Response) => {
+  const supa = getSupabaseConfig();
+  if (supa.enabled) {
+    const supaGoogle = await isSupabaseGoogleEnabled();
+    if (supaGoogle) {
+      const redirectTo = `${req.protocol}://${req.get('host')}/login`;
+      return res.redirect(
+        `${supa.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`
+      );
+    }
+  }
+
   const cfg = getGoogleOAuthConfig(req);
   if (cfg.enabled) {
     const state = crypto.randomBytes(16).toString('hex');
     res.cookie('oauth_state', state, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: Boolean(process.env.VERCEL),
       path: '/',
       maxAge: 10 * 60 * 1000,
     });
@@ -1128,19 +1143,9 @@ app.get('/api/auth/google', async (req: Request, res: Response) => {
     return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
   }
 
-  const supa = getSupabaseConfig();
-  if (supa.enabled) {
-    const supaGoogle = await isSupabaseGoogleEnabled();
-    if (!supaGoogle) {
-      return res.redirect('/login?googleError=supabase_google_disabled');
-    }
-    const redirectTo = `${req.protocol}://${req.get('host')}/login`;
-    return res.redirect(
-      `${supa.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`
-    );
-  }
-
-  return res.redirect('/login?googleError=not_configured');
+  return res.redirect(
+    `/login?googleError=${supa.enabled ? 'supabase_google_disabled' : 'not_configured'}`
+  );
 });
 
 function safeTimingCompare(a: string, b: string): boolean {
