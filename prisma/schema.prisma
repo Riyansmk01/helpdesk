@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Ticket {
+  id                 String          @id @default(cuid())
+  ticketNumber       String          @unique
+  date               String
+  dayName            String
+  time               String
+  reporterName       String
+  reporterDept       String
+  reporterContact    String?
+  category           String
+  subCategory        String          @default("")
+  priority           String          @default("Sedang")
+  problemTitle       String
+  problemDescription String          @default("")
+  attachmentName     String?
+  attachmentData     String?
+  technicianName     String          @default("Belum Ditugaskan")
+  assignedToId       String?
+  assignedTo         User?           @relation("AssignedTickets", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdById        String?
+  createdBy          User?           @relation("CreatedTickets", fields: [createdById], references: [id], onDelete: SetNull)
+  durationMinutes    Int             @default(0)
+  durationFormatted  String          @default("-")
+  rootCause          String          @default("")
+  actionTaken        String          @default("")
+  preventiveAction   String          @default("")
+  status             String          @default("Baru")
+  resolutionDate     String?
+  institutionContext String?
+  csatRating         Int?
+  csatComment        String?
+  source             String          @default("manual")
+  deletedAt          DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  comments           TicketComment[]
+  histories          TicketHistory[]
+
+  @@index([date])
+  @@index([category])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model TicketComment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorName String
+  authorRole String   @default("viewer")
+  message    String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model TicketHistory {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actorName String
+  action    String
+  detail    String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model KnowledgeArticle {
+  id          String   @id @default(cuid())
+  title       String
+  category    String
+  keywords    String   @default("")
+  summary     String
+  steps       String   // JSON array of strings or newline-separated steps
+  isPublished Boolean  @default(true)
+  views       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id              String   @id @default(cuid())
+  username        String   @unique
+  email           String?  @unique
+  googleId        String?  @unique
+  authProvider    String   @default("local")
+  password        String
+  name            String
+  role            String   @default("user")
+  assignedTickets Ticket[] @relation("AssignedTickets")
+  createdTickets  Ticket[] @relation("CreatedTickets")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model KopSurat {
+  id                  String   @id @default("default")
+  nama_instansi       String
+  unit_kerja          String
+  kota                String
+  nama_pimpinan       String
+  jabatan_pimpinan    String
+  nip                 String   @default("")
+  nama_koordinator    String
+  jabatan_koordinator String
+  nip_koordinator     String   @default("")
+  updatedAt           DateTime @updatedAt
+}
