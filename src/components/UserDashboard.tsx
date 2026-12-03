@@ -111,10 +111,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* Top Bar: Clean Greeting & Search */}
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-zinc-200/80">
         <div className="space-y-1.5 max-w-xl">
-          <div className="inline-flex items-center gap-2 text-[11px] font-semibold text-violet-700">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Antrean Real-Time Aktif • {departmentName}</span>
-          </div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-violet-700">
+            {departmentName} • {institutionName}
+          </p>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             {currentUser ? `Halo, ${currentUser.name}` : 'Dashboard Layanan User'}
           </h2>

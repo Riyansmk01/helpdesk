@@ -45,6 +45,13 @@ async function run() {
   const health = await req('/api/health');
   assert.equal(health.status, 200);
 
+  const badHook = await req('/api/webhooks/supabase-auth-email', {
+    method: 'POST',
+    headers: { 'x-hook-secret': 'wrong-secret' },
+    body: JSON.stringify({ user: { email: 'test@example.com' }, email_data: {} }),
+  });
+  assert.equal(badHook.status, 401, 'Invalid Supabase hook secret must return 401');
+
   // 2. User A creates a private ticket
   const userA = await login('user', 'user123');
   const created = await req(

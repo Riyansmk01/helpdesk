@@ -19,10 +19,19 @@ const prisma = new PrismaClient();
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const AUTH_SECRET = process.env.AUTH_SECRET || 'helpdesk-it-dev-secret-change-in-production';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+const GROQ_API_KEY = process.env.GROQ_API_KEY?.trim() || '';
+const GROQ_MODEL = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b';
 const SESSION_COOKIE_NAME = 'helpdesk_session';
 
-app.use(express.json({ limit: '5mb' }));
+app.use(
+  express.json({
+    limit: '5mb',
+    verify: (req, _res, buf) => {
+      (req as AuthedRequest & { rawBody?: string }).rawBody = buf.toString('utf8');
+    },
+  })
+);
 
 // --- Session Token Helpers (HMAC-SHA256 Signed HttpOnly Cookie) ---
 interface SessionPayload {
@@ -181,8 +190,73 @@ app.get('/api/events', (req: Request, res: Response) => {
   });
 });
 
-// Optional Webhook Notification Helper
+function escapeHtml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function sendResendEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}) {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) return { skipped: true as const };
+
+  const from = process.env.RESEND_FROM_EMAIL?.trim() || 'Helpdesk IT <helpdesk@himatifpolkam.com>';
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${resendKey}`,
+    },
+    body: JSON.stringify({
+      from,
+      to: [params.to],
+      subject: params.subject,
+      html: params.html,
+      ...(params.text ? { text: params.text } : {}),
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Resend HTTP ${res.status}: ${await res.text()}`);
+  }
+  return res.json();
+}
+
+// Optional Webhook & Resend Email Notification Helper
 async function dispatchNotificationWebhook(event: string, ticket: any) {
+  const contact = String(ticket?.reporterContact || '').trim();
+  if (contact.includes('@') && process.env.RESEND_API_KEY?.trim()) {
+    const isCompleted = event === 'ticket.completed';
+    const subject = isCompleted
+      ? `[Helpdesk IT] Tiket ${ticket.ticketNumber} Selesai Ditangani`
+      : `[Helpdesk IT] Tiket Pengaduan ${ticket.ticketNumber} Diterima`;
+    const html = `
+      <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#18181b">
+        <h2 style="color:#6d28d9;margin-bottom:8px">${escapeHtml(subject)}</h2>
+        <p>Halo <strong>${escapeHtml(ticket.reporterName)}</strong>,</p>
+        <p>${
+          isCompleted
+            ? 'Pengaduan IT Anda telah selesai ditangani. Silakan masuk ke portal Helpdesk untuk melihat ringkasan dan memberi penilaian kepuasan.'
+            : 'Pengaduan IT Anda telah masuk ke antrean real-time Helpdesk IT.'
+        }</p>
+        <table style="border-collapse:collapse;width:100%;margin:12px 0;font-size:14px">
+          <tr><td style="padding:6px 0;color:#71717a">No. Tiket</td><td><strong>${escapeHtml(ticket.ticketNumber)}</strong></td></tr>
+          <tr><td style="padding:6px 0;color:#71717a">Keluhan</td><td>${escapeHtml(ticket.problemTitle)}</td></tr>
+          <tr><td style="padding:6px 0;color:#71717a">Status</td><td><strong>${escapeHtml(ticket.status)}</strong></td></tr>
+          <tr><td style="padding:6px 0;color:#71717a">Teknisi</td><td>${escapeHtml(ticket.technicianName || 'Belum Ditugaskan')}</td></tr>
+        </table>
+      </div>`;
+    sendResendEmail({ to: contact, subject, html }).catch((err) => {
+      console.warn('Resend ticket notification warning:', err?.message || err);
+    });
+  }
+
   const webhookUrl = process.env.NOTIFICATION_WEBHOOK_URL;
   if (!webhookUrl) return;
   try {
@@ -210,11 +284,11 @@ async function dispatchNotificationWebhook(event: string, ticket: any) {
   }
 }
 
-// Initialize Google GenAI
-const apiKey = process.env.GEMINI_API_KEY;
-const ai = apiKey
+// Initialize Google GenAI & Groq AI availability
+const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
+const ai = geminiApiKey
   ? new GoogleGenAI({
-      apiKey,
+      apiKey: geminiApiKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
@@ -222,6 +296,7 @@ const ai = apiKey
       },
     })
   : null;
+const hasAnyAi = Boolean(ai || GROQ_API_KEY);
 
 async function generateNextTicketNumber(year: number, month: number): Promise<string> {
   const prefix = `TKT-${year}${String(month).padStart(2, '0')}-`;
@@ -784,28 +859,83 @@ app.post('/api/tickets/:id/comments', requireAuth, async (req: AuthedRequest, re
   }
 });
 
-// --- AI TICKET ANALYZER (Protected for Staff) ---
+// --- AI TICKET ANALYZER (Groq + Gemini with automatic fallback, Staff Only) ---
+async function analyzeWithGroq(prompt: string) {
+  if (!GROQ_API_KEY) return null;
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${GROQ_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      response_format: { type: 'json_object' },
+      temperature: 0.3,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Balas HANYA dalam JSON valid dengan key persis: akarMasalah, solusiTeknis, tindakanPencegahan, estimasiWaktu, tingkatKesulitan ("Mudah"|"Menengah"|"Kompleks"), rekomendasiEskalasi (semua string bahasa Indonesia).',
+        },
+        { role: 'user', content: prompt },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Groq HTTP ${res.status}: ${await res.text()}`);
+  }
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) throw new Error('Groq returned empty content');
+  const raw = JSON.parse(content) as Record<string, unknown>;
+  const asText = (v: unknown) => (Array.isArray(v) ? v.map(String).join('\n') : String(v ?? ''));
+  return {
+    akarMasalah: asText(raw.akarMasalah),
+    solusiTeknis: asText(raw.solusiTeknis),
+    tindakanPencegahan: asText(raw.tindakanPencegahan),
+    estimasiWaktu: asText(raw.estimasiWaktu) || '45 Menit',
+    tingkatKesulitan: asText(raw.tingkatKesulitan) || 'Menengah',
+    rekomendasiEskalasi: asText(raw.rekomendasiEskalasi),
+    source: 'groq-ai',
+    model: GROQ_MODEL,
+  };
+}
+
+async function analyzeWithGemini(prompt: string) {
+  if (!ai) return null;
+  const response = await ai.models.generateContent({
+    model: GEMINI_MODEL,
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          akarMasalah: { type: Type.STRING },
+          solusiTeknis: { type: Type.STRING },
+          tindakanPencegahan: { type: Type.STRING },
+          estimasiWaktu: { type: Type.STRING },
+          tingkatKesulitan: { type: Type.STRING },
+          rekomendasiEskalasi: { type: Type.STRING },
+        },
+        required: ['akarMasalah', 'solusiTeknis', 'tindakanPencegahan', 'estimasiWaktu', 'tingkatKesulitan'],
+      },
+    },
+  });
+  return { ...JSON.parse(response.text || '{}'), source: 'gemini-ai', model: GEMINI_MODEL };
+}
+
 app.post('/api/analyze-ticket', requireStaff, async (req: Request, res: Response) => {
-  try {
-    const { problemTitle, problemDescription, category, priority } = req.body;
+  const { problemTitle, problemDescription, category, priority } = req.body;
 
-    if (!problemTitle && !problemDescription) {
-      return res.status(400).json({ error: 'Judul atau deskripsi masalah harus diisi.' });
-    }
+  if (!problemTitle && !problemDescription) {
+    return res.status(400).json({ error: 'Judul atau deskripsi masalah harus diisi.' });
+  }
 
-    if (!ai) {
-      return res.json({
-        solusiTeknis: `1. Lakukan diagnosa konektivitas dan log sistem terkait ${category || 'gangguan'}.\n2. Verifikasi status servis background dan hak akses pengguna.\n3. Uji coba perbaikan sebelum merilis ulang layanan produksi.`,
-        akarMasalah: `Ketidaksesuaian konfigurasi atau gangguan pada komponen/layanan ${category || 'IT'}.`,
-        tindakanPencegahan: 'Terapkan monitoring otomatis dan review berkala SOP operasional.',
-        estimasiWaktu: '45 Menit',
-        tingkatKesulitan: 'Menengah',
-        rekomendasiEskalasi: 'Eskalasi ke Network/System Administrator jika tidak terselesaikan dalam 60 menit.',
-        source: 'fallback',
-      });
-    }
-
-    const prompt = `Sebagai seorang IT Incident Response Specialist & Senior Technical Architect, analisislah deskripsi aduan gangguan IT berikut dan berikan solusi teknis terstruktur secara otomatis.
+  const prompt = `Sebagai seorang IT Incident Response Specialist & Senior Technical Architect, analisislah deskripsi aduan gangguan IT berikut dan berikan solusi teknis terstruktur secara otomatis.
 
 Data Tiket Aduan:
 - Judul Gangguan: ${problemTitle || '-'}
@@ -813,44 +943,41 @@ Data Tiket Aduan:
 - Tingkat Urgensi: ${priority || 'Sedang'}
 - Deskripsi Gangguan Lengkap: ${problemDescription || '-'}
 
-Instruksi Output:
-Berikan output terstruktur dalam bahasa Indonesia yang sangat praktis, siap dieksekusi oleh teknisi helpdesk:
-1. Akar Masalah (Root cause hypothesis yang paling masuk akal secara teknis)
-2. Solusi Teknis & Langkah Penanganan (Step-by-step teknis lengkap, termasuk perintah CLI/tool jika relevan)
-3. Tindakan Pencegahan (Preventive Maintenance & SOP agar tidak terulang)
-4. Estimasi Waktu Penyelesaian
-5. Tingkat Kesulitan ('Mudah' / 'Menengah' / 'Kompleks')
-6. Rekomendasi Eskalasi`;
+Instruksi Output (Bahasa Indonesia praktis siap eksekusi):
+1. akarMasalah
+2. solusiTeknis (step-by-step termasuk CLI/tool jika relevan)
+3. tindakanPencegahan
+4. estimasiWaktu
+5. tingkatKesulitan ('Mudah' / 'Menengah' / 'Kompleks')
+6. rekomendasiEskalasi`;
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            akarMasalah: { type: Type.STRING },
-            solusiTeknis: { type: Type.STRING },
-            tindakanPencegahan: { type: Type.STRING },
-            estimasiWaktu: { type: Type.STRING },
-            tingkatKesulitan: { type: Type.STRING },
-            rekomendasiEskalasi: { type: Type.STRING },
-          },
-          required: ['akarMasalah', 'solusiTeknis', 'tindakanPencegahan', 'estimasiWaktu', 'tingkatKesulitan'],
-        },
-      },
-    });
-
-    const parsed = JSON.parse(response.text || '{}');
-    return res.json({ ...parsed, source: 'gemini-ai' });
-  } catch (err: any) {
-    console.error('Error in /api/analyze-ticket:', err);
-    return res.status(500).json({
-      error: 'Gagal menganalisis tiket via AI.',
-      message: err.message,
-    });
+  if (GROQ_API_KEY) {
+    try {
+      const groqResult = await analyzeWithGroq(prompt);
+      if (groqResult) return res.json(groqResult);
+    } catch (err: any) {
+      console.warn('Groq AI error, trying fallback:', err?.message || err);
+    }
   }
+
+  if (ai) {
+    try {
+      const geminiResult = await analyzeWithGemini(prompt);
+      if (geminiResult) return res.json(geminiResult);
+    } catch (err: any) {
+      console.warn('Gemini AI error, falling back to template:', err?.message || err);
+    }
+  }
+
+  return res.json({
+    solusiTeknis: `1. Lakukan diagnosa konektivitas dan log sistem terkait ${category || 'gangguan'}.\n2. Verifikasi status servis background dan hak akses pengguna.\n3. Uji coba perbaikan sebelum merilis ulang layanan produksi.`,
+    akarMasalah: `Ketidaksesuaian konfigurasi atau gangguan pada komponen/layanan ${category || 'IT'}.`,
+    tindakanPencegahan: 'Terapkan monitoring otomatis dan review berkala SOP operasional.',
+    estimasiWaktu: '45 Menit',
+    tingkatKesulitan: 'Menengah',
+    rekomendasiEskalasi: 'Eskalasi ke Network/System Administrator jika tidak terselesaikan dalam 60 menit.',
+    source: 'fallback',
+  });
 });
 
 // --- RBAC AUTHENTICATION (bcrypt + Google OAuth / Supabase Auth + HttpOnly Signed Cookie) ---
@@ -997,6 +1124,106 @@ app.get('/api/auth/google', async (req: Request, res: Response) => {
 
   return res.redirect('/login?googleError=not_configured');
 });
+
+function safeTimingCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifySupabaseHookRequest(req: AuthedRequest & { rawBody?: string }, secret: string): boolean {
+  const authHeader = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const hookHeader = String(
+    req.headers['x-supabase-hook-secret'] || req.headers['x-hook-secret'] || ''
+  ).trim();
+  if ((authHeader && safeTimingCompare(authHeader, secret)) || (hookHeader && safeTimingCompare(hookHeader, secret))) {
+    return true;
+  }
+
+  // Standard Webhooks verification (used by Supabase Auth "Send Email" Hooks)
+  const msgId = String(req.headers['webhook-id'] || '');
+  const timestamp = String(req.headers['webhook-timestamp'] || '');
+  const sigHeader = String(req.headers['webhook-signature'] || '');
+  if (!msgId || !timestamp || !sigHeader || !req.rawBody) return false;
+
+  const normalizedSecret = secret.replace(/^v1,whsec_/, '').replace(/^whsec_/, '');
+  const keyBuf = secret.includes('whsec_')
+    ? Buffer.from(normalizedSecret, 'base64')
+    : Buffer.from(secret, 'utf8');
+  const expectedSig = crypto
+    .createHmac('sha256', keyBuf)
+    .update(`${msgId}.${timestamp}.${req.rawBody}`)
+    .digest('base64');
+
+  return sigHeader
+    .split(/\s+/)
+    .map((part) => part.replace(/^v1,/, '').trim())
+    .some((sig) => sig.length > 0 && safeTimingCompare(sig, expectedSig));
+}
+
+async function handleSupabaseAuthEmailHook(req: AuthedRequest & { rawBody?: string }, res: Response) {
+  try {
+    const hookSecret = process.env.SUPABASE_HOOK_SECRET?.trim() || '';
+    if (!hookSecret) {
+      return res.status(503).json({ error: 'SUPABASE_HOOK_SECRET belum dikonfigurasi.' });
+    }
+    if (!verifySupabaseHookRequest(req, hookSecret)) {
+      return res.status(401).json({ error: 'Signature atau secret Supabase Hook tidak valid.' });
+    }
+
+    const email = String(req.body?.user?.email || '').trim();
+    const emailData = req.body?.email_data || {};
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Email penerima tidak valid.' });
+    }
+
+    const actionType = String(emailData.email_action_type || 'signup');
+    const token = String(emailData.token || '');
+    const tokenHash = String(emailData.token_hash || '');
+    const supaBase = (emailData.site_url || process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+    const redirectTo = String(emailData.redirect_to || '');
+    const verifyUrl = tokenHash && supaBase
+      ? `${supaBase}/auth/v1/verify?token=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(actionType)}${
+          redirectTo ? `&redirect_to=${encodeURIComponent(redirectTo)}` : ''
+        }`
+      : '';
+
+    const subjectMap: Record<string, string> = {
+      signup: 'Verifikasi Akun Helpdesk IT',
+      recovery: 'Reset Kata Sandi Akun Helpdesk IT',
+      magiclink: 'Tautan Masuk Helpdesk IT',
+      email_change: 'Konfirmasi Perubahan Email Helpdesk IT',
+      invite: 'Undangan Bergabung Helpdesk IT',
+    };
+    const subject = subjectMap[actionType] || 'Notifikasi Autentikasi Helpdesk IT';
+
+    const html = `
+      <div style="font-family:sans-serif;max-width:520px;margin:0 auto;color:#18181b">
+        <h2 style="color:#6d28d9">${escapeHtml(subject)}</h2>
+        <p>Gunakan tautan atau kode verifikasi di bawah ini untuk melanjutkan proses autentikasi akun Helpdesk IT Anda:</p>
+        ${
+          verifyUrl
+            ? `<p style="margin:20px 0"><a href="${escapeHtml(verifyUrl)}" style="background:#6d28d9;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">Verifikasi Sekarang</a></p>`
+            : ''
+        }
+        ${
+          token
+            ? `<p>Kode OTP Verifikasi: <strong style="font-size:18px;letter-spacing:2px;color:#6d28d9">${escapeHtml(token)}</strong></p>`
+            : ''
+        }
+        <p style="font-size:12px;color:#71717a">Abaikan email ini jika Anda tidak merasa melakukan permintaan ini.</p>
+      </div>`;
+
+    await sendResendEmail({ to: email, subject, html });
+    return res.status(200).json({});
+  } catch (err: any) {
+    console.error('Supabase email hook error:', err);
+    return res.status(500).json({ error: err?.message || 'Gagal mengirim email verifikasi.' });
+  }
+}
+
+app.post('/api/webhooks/supabase-auth-email', handleSupabaseAuthEmailHook);
+app.post('/api/auth/supabase-email-hook', handleSupabaseAuthEmailHook);
 
 app.post('/api/auth/supabase-session', async (req: Request, res: Response) => {
   try {
@@ -1737,7 +1964,7 @@ app.get('/api/stats/summary', async (_req: Request, res: Response) => {
       completionRate: totalTickets > 0 ? Math.round((completedTickets / totalTickets) * 100) : 0,
       avgCsat,
       ratedCount: rated.length,
-      aiAvailable: !!ai,
+      aiAvailable: hasAnyAi,
     });
   } catch (err) {
     console.error('Error fetching summary stats:', err);
@@ -1752,8 +1979,11 @@ app.get('/api/health', async (_req: Request, res: Response) => {
       status: 'ok',
       database: 'prisma-sqlite',
       ticketCount,
-      aiAvailable: !!ai,
-      aiModel: GEMINI_MODEL,
+      aiAvailable: hasAnyAi,
+      aiProviders: { groq: Boolean(GROQ_API_KEY), gemini: Boolean(ai) },
+      aiModel: GROQ_API_KEY ? GROQ_MODEL : GEMINI_MODEL,
+      emailConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+      supabaseHookConfigured: Boolean(process.env.SUPABASE_HOOK_SECRET?.trim()),
       time: new Date().toISOString(),
     });
   } catch {

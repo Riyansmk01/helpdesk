@@ -1,14 +1,96 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Rekap Helpdesk IT & Log Gangguan</title>
-    <meta name="description" content="Aplikasi Rekapitulasi Tiket Aduan Helpdesk dan Penanganan Gangguan IT berbasis hari kerja dengan analisis AI dan ekspor Excel & PDF." />
-    <meta property="og:title" content="Rekap Helpdesk IT & Log Gangguan" />
-    <meta property="og:description" content="Aplikasi Rekapitulasi Tiket Aduan Helpdesk dan Penanganan Gangguan IT berbasis hari kerja dengan analisis AI dan ekspor Excel & PDF." />
+    <title>Helpdesk IT Politeknik Kampar — Portal Pengaduan &amp; Layanan Teknis ICT Center</title>
+    <meta
+      name="description"
+      content="Portal resmi layanan pengaduan dan dukungan teknis Helpdesk IT ICT Center Politeknik Kampar, Kabupaten Kampar, Riau. Pelaporan gangguan WiFi, hardware, akun email, printer, dan aplikasi kampus dengan antrean real-time berbasis SLA."
+    />
+    <meta
+      name="keywords"
+      content="Helpdesk IT Politeknik Kampar, ICT Center Politeknik Kampar, layanan teknis kampus Kampar, sistem ticketing pengaduan IT, dukungan jaringan WiFi Polkam"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:site_name" content="Helpdesk IT Politeknik Kampar" />
+    <meta property="og:title" content="Helpdesk IT Politeknik Kampar — Portal Pengaduan &amp; Layanan Teknis ICT Center" />
+    <meta
+      property="og:description"
+      content="Laporkan gangguan jaringan, perangkat keras, akun email dinas, dan aplikasi kampus Politeknik Kampar secara real-time dengan target penanganan berbasis SLA."
+    />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Service",
+            "name": "Helpdesk IT ICT Center Politeknik Kampar",
+            "serviceType": "IT Helpdesk & Technical Support Portal",
+            "description": "Portal layanan pengaduan gangguan perangkat keras, jaringan WiFi/LAN, akun email dinas, printer, keamanan siber, dan sistem informasi kampus Politeknik Kampar dengan nomor antrean real-time berbasis SLA.",
+            "provider": {
+              "@type": "EducationalOrganization",
+              "name": "Politeknik Kampar",
+              "url": "https://www.poltek-kampar.ac.id",
+              "department": {
+                "@type": "Organization",
+                "name": "ICT Center Politeknik Kampar"
+              },
+              "address": {
+                "@type": "PostalAddress",
+                "streetAddress": "Jl. Tengku Muhammad KM. 2, Batu Belah",
+                "addressLocality": "Bangkinang Kota",
+                "addressRegion": "Riau",
+                "postalCode": "28463",
+                "addressCountry": "ID"
+              }
+            },
+            "areaServed": {
+              "@type": "City",
+              "name": "Kampar, Riau"
+            },
+            "hoursAvailable": {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+              "opens": "07:30",
+              "closes": "16:30"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Bagaimana cara melaporkan gangguan IT di Politeknik Kampar?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Pengguna masuk ke portal Helpdesk IT, memilih menu Buat Tiket, mengisi nama, unit kerja, kategori gangguan, judul serta deskripsi masalah, lalu mengirim tiket untuk langsung mendapatkan nomor antrean real-time."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Berapa target waktu penanganan (SLA) Helpdesk IT ICT Center?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Target penanganan jam kerja (Senin–Jumat 07:30–16:30 WIB) adalah maksimal 2 jam untuk prioritas Kritis, 4 jam untuk prioritas Tinggi, 1 hari kerja untuk prioritas Sedang, dan 2 hari kerja untuk prioritas Rendah."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Apakah privasi pelapor dan isi tiket terjaga?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ya. Setiap pengguna hanya dapat melihat dan memantau detail tiket miliknya sendiri, sedangkan petugas yang berwenang menangani antrean di workspace terpisah."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -18,4 +100,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

@@ -266,10 +266,9 @@ export const ComplaintForm: React.FC<ComplaintFormProps> = ({
       <section className="liquid-glass rounded-3xl p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Layanan {departmentName} • {institutionName} Aktif • Senin – Jumat, 07:30 – 16:30 WIB</span>
-            </div>
+            <p className="text-xs font-bold uppercase tracking-wider text-violet-700">
+              {departmentName} • {institutionName} • Senin – Jumat, 07:30 – 16:30 WIB
+            </p>
             <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
               Ada kendala IT hari ini? Laporkan langsung ke tim kami.
             </h2>

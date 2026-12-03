@@ -196,12 +196,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
         <div className="relative z-10 my-10 lg:my-0 space-y-6">
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-violet-200 mb-3">
-              <span className="w-2 h-2 rounded-full bg-violet-400 animate-pulse" />
-              <span>
-                Sistem Terpadu RBAC • {summary?.aiAvailable ? 'AI Assistant Aktif' : 'Database Ready'}
-              </span>
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-violet-200 mb-2">
+              {departmentName} • {institutionName}
+            </p>
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
               Satu Pintu Masuk Portal Helpdesk IT
             </h1>
