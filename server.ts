@@ -1498,11 +1498,70 @@ app.post('/api/auth/logout', (_req: Request, res: Response) => {
   return res.json({ message: 'Berhasil logout.' });
 });
 
+app.put('/api/auth/profile', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    const { name, username, email } = req.body;
+    const target = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!target) {
+      return res.status(404).json({ error: 'User tidak ditemukan.' });
+    }
+
+    const cleanName = typeof name === 'string' ? name.trim() : target.name;
+    const cleanUsername =
+      typeof username === 'string' ? username.trim().toLowerCase() : target.username;
+    const cleanEmail =
+      email !== undefined ? (email ? String(email).trim().toLowerCase() : null) : target.email;
+
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Nama lengkap tidak boleh kosong.' });
+    }
+    if (!/^[a-z0-9._-]{3,30}$/.test(cleanUsername)) {
+      return res.status(400).json({
+        error: 'Username harus 3–30 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).',
+      });
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Format alamat email tidak valid.' });
+    }
+    if (target.role === 'admin' && !cleanEmail) {
+      return res.status(400).json({ error: 'Akun Administrator wajib memiliki alamat email.' });
+    }
+
+    const conflict = await prisma.user.findFirst({
+      where: {
+        id: { not: target.id },
+        OR: cleanEmail
+          ? [{ username: cleanUsername }, { email: cleanEmail }]
+          : [{ username: cleanUsername }],
+      },
+    });
+    if (conflict) {
+      return res.status(400).json({ error: 'Username atau email tersebut sudah digunakan akun lain.' });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        name: cleanName,
+        username: cleanUsername,
+        email: cleanEmail,
+      },
+      select: { id: true, username: true, email: true, authProvider: true, name: true, role: true, createdAt: true },
+    });
+
+    setSessionCookie(res, updated, true);
+    return res.json({ message: 'Profil akun berhasil diperbarui.', user: updated });
+  } catch (err) {
+    console.error('Error updating profile:', err);
+    return res.status(500).json({ error: 'Gagal memperbarui profil akun.' });
+  }
+});
+
 app.put('/api/auth/password', requireAuth, async (req: AuthedRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword || newPassword.length < 6) {
-      return res.status(400).json({ error: 'Password baru minimal 6 karakter dan password lama wajib diisi.' });
+    if (!newPassword || String(newPassword).trim().length < 6) {
+      return res.status(400).json({ error: 'Kata sandi baru minimal 6 karakter.' });
     }
 
     const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
@@ -1510,20 +1569,35 @@ app.put('/api/auth/password', requireAuth, async (req: AuthedRequest, res: Respo
       return res.status(404).json({ error: 'User tidak ditemukan.' });
     }
 
-    const valid = /^\$2[aby]\$\d{2}\$/.test(user.password)
-      ? bcrypt.compareSync(currentPassword, user.password)
-      : user.password === currentPassword;
+    const isPureGoogleFirstSetup = user.authProvider === 'google';
+    if (!isPureGoogleFirstSetup) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Kata sandi saat ini wajib diisi.' });
+      }
+      const valid = /^\$2[aby]\$\d{2}\$/.test(user.password)
+        ? bcrypt.compareSync(currentPassword, user.password)
+        : user.password === currentPassword;
 
-    if (!valid) {
-      return res.status(401).json({ error: 'Password saat ini tidak sesuai.' });
+      if (!valid) {
+        return res.status(401).json({ error: 'Kata sandi saat ini tidak sesuai.' });
+      }
     }
 
-    await prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: user.id },
-      data: { password: bcrypt.hashSync(newPassword.trim(), 10) },
+      data: {
+        password: bcrypt.hashSync(String(newPassword).trim(), 10),
+        authProvider: isPureGoogleFirstSetup ? 'google+local' : user.authProvider,
+      },
+      select: { id: true, username: true, email: true, authProvider: true, name: true, role: true, createdAt: true },
     });
 
-    return res.json({ message: 'Kata sandi Anda berhasil diperbarui.' });
+    return res.json({
+      message: isPureGoogleFirstSetup
+        ? 'Kata sandi lokal berhasil dibuat. Anda kini bisa login via Google maupun Username/Email.'
+        : 'Kata sandi Anda berhasil diperbarui.',
+      user: updated,
+    });
   } catch (err) {
     console.error('Error changing password:', err);
     return res.status(500).json({ error: 'Gagal mengubah kata sandi.' });

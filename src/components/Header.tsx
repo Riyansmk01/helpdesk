@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Home,
   LayoutDashboard,
+  SlidersHorizontal,
 } from "lucide-react";
 import LogoPolkam from "../assets/images/polkam.png";
 import { UserAccount, UserRole } from "../types";
@@ -29,6 +30,8 @@ interface HeaderProps {
   newTicketsCount: number;
   onOpenSettings: () => void;
   onOpenDepartments: () => void;
+  onOpenProfile: () => void;
+  onOpenAccountSettings: () => void;
   onOpenChangePassword: () => void;
   onNavigateLogin: () => void;
   onOpenUserManagement: () => void;
@@ -48,6 +51,8 @@ export const Header: React.FC<HeaderProps> = ({
   newTicketsCount,
   onOpenSettings,
   onOpenDepartments,
+  onOpenProfile,
+  onOpenAccountSettings,
   onOpenChangePassword,
   onNavigateLogin,
   onOpenUserManagement,
@@ -249,16 +254,56 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 liquid-glass-strong rounded-2xl p-1.5 text-xs shadow-xl z-40">
-                    <div className="px-3 py-2 border-b border-zinc-200/70 mb-1">
+                  <div className="absolute right-0 mt-2 w-60 bg-white/98 backdrop-blur-xl border border-zinc-200 rounded-2xl p-1.5 text-xs shadow-2xl z-50">
+                    <div className="px-3 py-2 border-b border-zinc-200/80 mb-1">
                       <p className="font-bold text-zinc-950 truncate">{currentUser.name}</p>
                       <p className="text-[11px] text-zinc-500 truncate">
                         {currentUser.email || `@${currentUser.username}`} • {userRole}
                       </p>
                     </div>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenProfile();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zinc-800 hover:bg-violet-50 hover:text-violet-700 font-medium cursor-pointer"
+                    >
+                      <UserCircle2 className="w-3.5 h-3.5" />
+                      <span>Profil Saya</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenAccountSettings();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zinc-800 hover:bg-violet-50 hover:text-violet-700 font-medium cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>Pengaturan</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenChangePassword();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zinc-800 hover:bg-violet-50 hover:text-violet-700 font-medium cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Keamanan &amp; Kata Sandi</span>
+                    </button>
+
                     {userRole === "admin" && (
                       <>
+                        <div className="my-1 border-t border-zinc-200/70" />
+                        <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Administrasi Sistem
+                        </p>
                         <button
                           type="button"
                           onClick={() => {
@@ -290,22 +335,10 @@ export const Header: React.FC<HeaderProps> = ({
                           className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zinc-700 hover:bg-violet-50 hover:text-violet-700 font-medium cursor-pointer"
                         >
                           <Settings className="w-3.5 h-3.5" />
-                          <span>Kop Surat & Laporan</span>
+                          <span>Kop Surat &amp; Laporan</span>
                         </button>
                       </>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenChangePassword();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zinc-700 hover:bg-violet-50 hover:text-violet-700 font-medium cursor-pointer"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>Ubah Kata Sandi</span>
-                    </button>
 
                     <button
                       type="button"

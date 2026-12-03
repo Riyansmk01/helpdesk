@@ -32,6 +32,8 @@ interface ComplaintFormProps {
   kbArticles?: KnowledgeArticle[];
   initialCategory?: string;
   defaultReporterName?: string;
+  defaultReporterDept?: string;
+  defaultReporterContact?: string;
   userRole: UserRole;
   onSubmitted: (ticket: HelpdeskTicket) => void;
   onGoToRecap: () => void;
@@ -50,6 +52,8 @@ export const ComplaintForm: React.FC<ComplaintFormProps> = ({
   kbArticles = [],
   initialCategory,
   defaultReporterName = '',
+  defaultReporterDept = '',
+  defaultReporterContact = '',
   userRole,
   onSubmitted,
   onGoToRecap,
@@ -61,7 +65,7 @@ export const ComplaintForm: React.FC<ComplaintFormProps> = ({
       ? initialCategory
       : categoryList[0];
   const [reporterName, setReporterName] = useState(defaultReporterName);
-  const [reporterDept, setReporterDept] = useState('');
+  const [reporterDept, setReporterDept] = useState(defaultReporterDept);
   const [category, setCategory] = useState(defaultCat);
   const [subCategory, setSubCategory] = useState(
     CATEGORY_SUBCATEGORIES[defaultCat]?.[0] || ''
@@ -74,6 +78,18 @@ export const ComplaintForm: React.FC<ComplaintFormProps> = ({
   }, [defaultReporterName]);
 
   useEffect(() => {
+    if (defaultReporterDept && !reporterDept) {
+      setReporterDept(defaultReporterDept);
+    }
+  }, [defaultReporterDept]);
+
+  useEffect(() => {
+    if (defaultReporterContact && !reporterContact) {
+      setReporterContact(defaultReporterContact);
+    }
+  }, [defaultReporterContact]);
+
+  useEffect(() => {
     if (initialCategory && categoryList.includes(initialCategory)) {
       setCategory(initialCategory);
       setSubCategory(CATEGORY_SUBCATEGORIES[initialCategory]?.[0] || '');
@@ -81,7 +97,7 @@ export const ComplaintForm: React.FC<ComplaintFormProps> = ({
   }, [initialCategory]);
   const [problemTitle, setProblemTitle] = useState('');
   const [problemDescription, setProblemDescription] = useState('');
-  const [reporterContact, setReporterContact] = useState('');
+  const [reporterContact, setReporterContact] = useState(defaultReporterContact);
 
   // Screenshot attachment
   const [attachmentName, setAttachmentName] = useState<string | null>(null);

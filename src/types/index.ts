@@ -144,6 +144,12 @@ export interface UserAccount {
   createdAt: string;
 }
 
+export interface UserPreferences {
+  defaultDept: string;
+  defaultContact: string;
+  ticketViewMode: "cards" | "table";
+}
+
 export interface KopSurat {
   nama_instansi: string;
   unit_kerja: string;

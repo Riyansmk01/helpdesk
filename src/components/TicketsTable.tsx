@@ -43,6 +43,7 @@ interface TicketsTableProps {
   onDeleteTicket: (ticketId: string) => void;
   onAnalyzeWithAI: (ticket: HelpdeskTicket) => void;
   userRole: UserRole;
+  defaultViewMode?: 'cards' | 'table';
   showDeleted?: boolean;
   onToggleDeleted?: () => void;
   onRestoreTicket?: (ticketId: string) => void;
@@ -61,6 +62,7 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
   onEditTicket,
   onDeleteTicket,
   userRole,
+  defaultViewMode,
   showDeleted = false,
   onToggleDeleted,
   onRestoreTicket,
@@ -68,7 +70,12 @@ export const TicketsTable: React.FC<TicketsTableProps> = ({
 }) => {
   const isStaff = userRole === 'admin' || userRole === 'operator';
   const isPublic = !isStaff;
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>(isPublic ? 'cards' : 'table');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>(
+    defaultViewMode || (isPublic ? 'cards' : 'table')
+  );
+  useEffect(() => {
+    if (defaultViewMode) setViewMode(defaultViewMode);
+  }, [defaultViewMode]);
   const queueMap = useMemo(() => computeQueueNumberMap(tickets), [tickets]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');

@@ -149,11 +149,26 @@ async function run() {
       assert.equal(meRes.status, 200);
       assert.equal(meRes.json.user.id, newUserId);
 
+      const profRes = await req(
+        '/api/auth/profile',
+        { method: 'PUT', body: JSON.stringify({ name: 'Nama Profil Baru', username: regUsername, email: regEmail }) },
+        regRes.cookie
+      );
+      assert.equal(profRes.status, 200, `Profile update failed: ${JSON.stringify(profRes.json)}`);
+      assert.equal(profRes.json.user.name, 'Nama Profil Baru');
+
+      const pwdRes = await req(
+        '/api/auth/password',
+        { method: 'PUT', body: JSON.stringify({ currentPassword: 'password123', newPassword: 'password456' }) },
+        regRes.cookie
+      );
+      assert.equal(pwdRes.status, 200, 'Password update must succeed');
+
       const reloginRes = await req('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier: regUsername, password: 'password123' }),
+        body: JSON.stringify({ identifier: regUsername, password: 'password456' }),
       });
-      assert.equal(reloginRes.status, 200, 'Newly registered user must be able to log in');
+      assert.equal(reloginRes.status, 200, 'Newly registered user must be able to log in with updated password');
     } finally {
       await req(`/api/users/${newUserId}`, { method: 'DELETE' }, admin.cookie);
     }

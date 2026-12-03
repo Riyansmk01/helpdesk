@@ -3,6 +3,7 @@ import {
   HelpdeskTicket,
   ReportConfig,
   UserAccount,
+  UserPreferences,
   UserRole,
   KopSurat,
   KnowledgeArticle,
@@ -24,7 +25,7 @@ import { ReportConfigModal } from "./components/ReportConfigModal";
 import { LoginPage } from "./components/LoginPage";
 import { UserManagementModal } from "./components/UserManagementModal";
 import { DepartmentManagementModal } from "./components/DepartmentManagementModal";
-import { ChangePasswordModal } from "./components/ChangePasswordModal";
+import { UserProfileSettingsPage } from "./components/UserProfileSettingsPage";
 import { CheckCircle, AlertCircle } from "lucide-react";
 
 export default function App() {
@@ -56,6 +57,42 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const userRole: UserRole = currentUser ? currentUser.role : "viewer";
   const isStaff = userRole === "admin" || userRole === "operator";
+  const [userPrefs, setUserPrefs] = useState<UserPreferences>({
+    defaultDept: "",
+    defaultContact: "",
+    ticketViewMode: "cards",
+  });
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    try {
+      const raw = localStorage.getItem(`helpdesk_user_prefs_${currentUser.id}`);
+      const fallbackView: "cards" | "table" =
+        currentUser.role === "admin" || currentUser.role === "operator" ? "table" : "cards";
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+        setUserPrefs({
+          defaultDept: parsed.defaultDept || "",
+          defaultContact: parsed.defaultContact || "",
+          ticketViewMode:
+            parsed.ticketViewMode === "cards" || parsed.ticketViewMode === "table"
+              ? parsed.ticketViewMode
+              : fallbackView,
+        });
+      } else {
+        setUserPrefs({ defaultDept: "", defaultContact: "", ticketViewMode: fallbackView });
+      }
+    } catch {}
+  }, [currentUser?.id, currentUser?.role]);
+
+  const handleSavePreferences = (next: UserPreferences) => {
+    setUserPrefs(next);
+    if (currentUser?.id) {
+      try {
+        localStorage.setItem(`helpdesk_user_prefs_${currentUser.id}`, JSON.stringify(next));
+      } catch {}
+    }
+  };
 
   const [selectedFormCategory, setSelectedFormCategory] = useState<string | undefined>(undefined);
   const [selectedKbArticleId, setSelectedKbArticleId] = useState<string | null>(null);
@@ -738,6 +775,10 @@ export default function App() {
         newTicketsCount={newTicketsCount}
         onOpenSettings={() => navigateTo("/admin/settings")}
         onOpenDepartments={() => navigateTo("/admin/departments")}
+        onOpenProfile={() => navigateTo(`${basePath}/profil`)}
+        onOpenAccountSettings={() =>
+          navigateTo(dashboardMode === "admin" ? "/admin/akun" : "/user/pengaturan")
+        }
         onOpenChangePassword={() => navigateTo(`${basePath}/password`)}
         onNavigateLogin={() => navigateTo("/login")}
         onOpenUserManagement={() => navigateTo("/admin/users")}
@@ -852,12 +893,37 @@ export default function App() {
             onClose={() => navigateTo("/admin")}
             currentUserId={currentUser?.id || ""}
           />
-        ) : route === "/admin/password" || route === "/user/password" ? (
-          <ChangePasswordModal
-            isOpen
-            onClose={() => navigateTo(basePath)}
-            onShowToast={showToast}
-          />
+        ) : route === "/admin/profil" ||
+          route === "/admin/akun" ||
+          route === "/admin/password" ||
+          route === "/user/profil" ||
+          route === "/user/pengaturan" ||
+          route === "/user/password" ? (
+          currentUser ? (
+            <UserProfileSettingsPage
+              currentUser={currentUser}
+              departments={departments}
+              preferences={userPrefs}
+              ticketsCount={tickets.length}
+              initialTab={
+                route.endsWith("/password")
+                  ? "security"
+                  : route.endsWith("/pengaturan") || route.endsWith("/akun")
+                  ? "settings"
+                  : "profile"
+              }
+              onTabNavigate={(tab) => {
+                if (tab === "security") navigateTo(`${basePath}/password`);
+                else if (tab === "settings")
+                  navigateTo(dashboardMode === "admin" ? "/admin/akun" : "/user/pengaturan");
+                else navigateTo(`${basePath}/profil`);
+              }}
+              onUserUpdated={(updated) => setCurrentUser(updated)}
+              onSavePreferences={handleSavePreferences}
+              onClose={() => navigateTo(basePath)}
+              onShowToast={showToast}
+            />
+          ) : null
         ) : route === "/admin/tickets/new" && dashboardMode === "admin" ? (
           <TicketEditModal
             isOpen
@@ -923,6 +989,8 @@ export default function App() {
             kbArticles={kbArticles}
             initialCategory={selectedFormCategory}
             defaultReporterName={currentUser?.name || ""}
+            defaultReporterDept={userPrefs.defaultDept}
+            defaultReporterContact={userPrefs.defaultContact || currentUser?.email || ""}
             userRole={userRole}
             onSubmitted={handleComplaintSubmitted}
             onGoToRecap={() =>
@@ -997,6 +1065,7 @@ export default function App() {
               onDeleteTicket={handleDeleteTicket}
               onAnalyzeWithAI={handleViewDetail}
               userRole={userRole}
+              defaultViewMode={userPrefs.ticketViewMode}
               showDeleted={dashboardMode === "admin" ? showDeleted : false}
               onToggleDeleted={() => setShowDeleted((s) => !s)}
               onRestoreTicket={handleRestoreTicket}
